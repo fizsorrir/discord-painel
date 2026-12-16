@@ -1,0 +1,241 @@
+'use client'
+
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
+import { api } from '@/lib/api-client'
+import { ws } from '@/lib/ws-client'
+import type { TokenInfo } from '@/types/discord'
+
+let _tokens: TokenInfo[] = []
+let _activeTokenId: string | null = null
+let _loading = true
+let _connecting = false
+let _autoConnectLock = false
+let _fetchLock = false
+let _refreshInFlight = false
+let _switching = false
+let _lastSwitchTime = 0
+let _cooldownRemaining = 0
+let _cooldownInterval: ReturnType<typeof setInterval> | null = null
+let _refreshInterval: ReturnType<typeof setInterval> | null = null
+let _consumerCount = 0
+const SWITCH_COOLDOWN_MS = 20_000
+const ACCOUNT_REFRESH_MS = 10_000
+const _listeners = new Set<() => void>()
+let _version = 0
+
+function notify() {
+  _version++
+  _listeners.forEach((l) => l())
+}
+
+function subscribe(listener: () => void) {
+  _listeners.add(listener)
+  return () => { _listeners.delete(listener) }
+}
+
+function getSnapshot() {
+  return _version
+}
+
+function _startCooldownTimer() {
+  if (_cooldownInterval) clearInterval(_cooldownInterval)
+  _cooldownRemaining = Math.max(0, SWITCH_COOLDOWN_MS - (Date.now() - _lastSwitchTime))
+  _cooldownInterval = setInterval(() => {
+    _cooldownRemaining = Math.max(0, SWITCH_COOLDOWN_MS - (Date.now() - _lastSwitchTime))
+    if (_cooldownRemaining <= 0) {
+      if (_cooldownInterval) { clearInterval(_cooldownInterval); _cooldownInterval = null }
+    }
+    notify()
+  }, 1000)
+}
+
+async function _fetchTokens(options: { syncActive?: boolean } = {}) {
+  const syncActive = options.syncActive !== false
+  if (_fetchLock) {
+    await new Promise<void>((resolve) => {
+      const check = () => {
+        if (!_fetchLock) { resolve(); return }
+        setTimeout(check, 100)
+      }
+      setTimeout(check, 100)
+    })
+    return
+  }
+  _fetchLock = true
+  try {
+    const res = await api.getTokens()
+    const data = (res.data || []) as TokenInfo[]
+    _tokens = data
+
+    if (_activeTokenId && !data.some((token) => token.id === _activeTokenId)) {
+      _activeTokenId = data[0]?.id || null
+    } else if (!_activeTokenId && data.length > 0) {
+      _activeTokenId = data[0].id
+    }
+
+    if (data.length > 0 && syncActive) {
+      const active = await api.getActiveToken().catch(() => null)
+      const activeData = active?.data as { connected: boolean; tokenId?: string } | undefined
+      if (activeData?.connected && activeData.tokenId) {
+        if (!_switching) {
+          _activeTokenId = activeData.tokenId
+        }
+      } else if (!_initialFetchDone && !_autoConnectLock) {
+        _autoConnectLock = true
+        const tokenToConnect = data[0].id
+        try {
+          await api.connectToken(tokenToConnect)
+          _activeTokenId = tokenToConnect
+        } catch {
+        } finally {
+          _autoConnectLock = false
+        }
+      }
+    }
+  } catch {
+  } finally {
+    _loading = false
+    _fetchLock = false
+    _initialFetchDone = true
+    notify()
+  }
+}
+
+async function _refreshAccountData() {
+  if (_refreshInFlight || _switching || _connecting || !_activeTokenId || _tokens.length === 0) return
+  _refreshInFlight = true
+  try {
+    // O backend atualiza o registro salvo a partir da API oficial antes de devolver os tokens.
+    await api.refreshProfile(_activeTokenId)
+  } catch {
+    // Falhas transitórias não devem interromper a interface nem o polling seguinte.
+  } finally {
+    await _fetchTokens({ syncActive: false })
+    _refreshInFlight = false
+  }
+}
+
+function _startRefreshLoop() {
+  if (_refreshInterval) return
+  _refreshInterval = setInterval(() => {
+    void _refreshAccountData()
+  }, ACCOUNT_REFRESH_MS)
+}
+
+function _stopRefreshLoop() {
+  if (_refreshInterval) {
+    clearInterval(_refreshInterval)
+    _refreshInterval = null
+  }
+}
+
+let _initialFetchDone = false
+let _wsBound = false
+
+function _bindTokenEvents() {
+  if (_wsBound) return
+  _wsBound = true
+  ws.on('token:updated', (data: any) => {
+    if (!data?.tokenId) return
+    let changed = false
+    _tokens = _tokens.map((token) => {
+      if (token.id !== data.tokenId) return token
+      changed = true
+      return {
+        ...token,
+        user: data.user || token.user,
+        avatarUrl: data.avatarUrl || token.avatarUrl,
+        badges: data.badges || token.badges,
+        profileData: data.profileData || (token as any).profileData,
+      } as TokenInfo
+    })
+    if (changed) notify()
+  })
+}
+
+export function useTokens() {
+  useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+
+  useEffect(() => {
+    _consumerCount += 1
+    if (!_initialFetchDone) {
+      void _fetchTokens()
+    }
+    _bindTokenEvents()
+    _startRefreshLoop()
+
+    return () => {
+      _consumerCount = Math.max(0, _consumerCount - 1)
+      if (_consumerCount === 0) _stopRefreshLoop()
+    }
+  }, [])
+
+  const fetchTokens = useCallback(async () => {
+    await _fetchTokens()
+  }, [])
+
+  const addToken = useCallback(async (label: string, token: string) => {
+    const res = await api.addToken(label, token)
+    await _fetchTokens()
+    return res.data as TokenInfo
+  }, [])
+
+  const removeToken = useCallback(async (id: string) => {
+    await api.removeToken(id)
+    if (_activeTokenId === id) {
+      _activeTokenId = null
+      notify()
+    }
+    await _fetchTokens()
+  }, [])
+
+  const checkToken = useCallback(async (id: string) => {
+    await api.checkToken(id)
+    await _fetchTokens()
+  }, [])
+
+  const switchAccount = useCallback(async (id: string) => {
+    const elapsed = Date.now() - _lastSwitchTime
+    if (_lastSwitchTime > 0 && elapsed < SWITCH_COOLDOWN_MS) {
+      const remaining = Math.ceil((SWITCH_COOLDOWN_MS - elapsed) / 1000)
+      throw new Error(`Aguarde ${remaining}s para trocar de conta`)
+    }
+
+    const prevId = _activeTokenId
+    _activeTokenId = id
+    _connecting = true
+    _switching = true
+    notify()
+    try {
+      await api.switchToken(id)
+      _lastSwitchTime = Date.now()
+      _startCooldownTimer()
+      await _fetchTokens()
+    } catch (err) {
+      _activeTokenId = prevId
+      notify()
+      throw err
+    } finally {
+      _connecting = false
+      _switching = false
+      notify()
+    }
+  }, [])
+
+  const activeToken = _tokens.find((t) => t.id === _activeTokenId) || null
+
+  return {
+    tokens: _tokens,
+    loading: _loading,
+    connecting: _connecting,
+    activeToken,
+    activeTokenId: _activeTokenId,
+    switchCooldownRemaining: _cooldownRemaining,
+    setActiveTokenId: (id: string | null) => { _activeTokenId = id; notify() },
+    switchAccount,
+    addToken,
+    removeToken,
+    checkToken,
+    refetch: fetchTokens,
+  }
+}
