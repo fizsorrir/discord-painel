@@ -1,7 +1,7 @@
 {
   "name": "how-is-hell",
   "version": "1.0.0",
-  "description": "Painel desktop privado How is Hell",
+  "description": "How is Hell - Discord multi-account desktop panel with voice, Rich Presence, Deep OSINT and monitoring",
   "author": "How is Hell",
   "private": false,
   "main": "dist-electron/electron/main.js",

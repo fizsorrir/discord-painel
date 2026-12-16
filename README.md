@@ -4,59 +4,72 @@
 
 # How is Hell
 
-Painel desktop privado para gerenciamento de contas, análise de métricas e telemetria autorizada em uma interface moderna.
+**A Windows desktop panel to manage multiple Discord accounts — voice, Rich Presence, Deep OSINT, live monitoring, backups and more.**
+
+[![Platform](https://img.shields.io/badge/platform-Windows-0ea5e9?style=flat-square&logo=windows&logoColor=white)](#)
+[![Electron](https://img.shields.io/badge/Electron-33-47848f?style=flat-square&logo=electron&logoColor=white)](#)
+[![React](https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white)](#)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6?style=flat-square&logo=typescript&logoColor=white)](#)
+[![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE)
 
 </div>
 
-## Visão geral
+## Screenshots
 
-O How is Hell é uma aplicação desktop local que reúne informações de perfil, analytics, tarefas, backups, Rich Presence e acompanhamento de eventos autorizados em um único painel. A interface foi organizada para priorizar a visão geral da conta, a navegação por contexto e a atualização contínua dos dados exibidos.
+| Overview | Deep OSINT — IP Lookup |
+|:--:|:--:|
+| ![Overview](docs/screenshots/overview.png) | ![Deep OSINT IP lookup](docs/screenshots/deep-osint-ip.png) |
+| **Account Control** | **Rich Presence** |
+| ![Account control](docs/screenshots/controle-exercito.png) | ![Rich Presence](docs/screenshots/rich-presence.png) |
 
-## Recursos
+<p align="center">
+  <img src="docs/screenshots/configuracoes.png" alt="Themes and appearance" width="720">
+  <br>
+  <sub>Themes, card styles and appearance settings</sub>
+</p>
 
-| Área | Recursos principais |
+## Features
+
+| Area | Highlights |
 |:--|:--|
-| **Visão Geral** | Status da conexão, contas carregadas, quantidade de amigos, servidores, tarefas e atividade recente. |
-| **Perfil** | Dados públicos da conta selecionada, avatar, banner, badges e informações de assinatura quando disponíveis. |
-| **Mensagens** | Ferramentas de organização e limpeza disponíveis no projeto, com progresso e notificações em tempo real. |
-| **Conta** | Gerenciamento de amigos, servidores, clonagem e coleta de ícones, agrupados em uma única seção. |
-| **Calls** | Operações de voz já existentes no projeto, com acompanhamento de tarefas e estado da conexão. |
-| **OSINT** | Painel de telemetria, perfis acompanhados, sessões e eventos em tempo real, sempre limitado a acessos autorizados. |
-| **Sistema** | Rich Presence, configurações, tarefas, terminal e comandos auxiliares. |
+| **Overview** | Connection status, loaded accounts, friends and servers counters, running tasks, quick actions and recent activity. |
+| **Account Control** | Account cards with live status, safety mode, mass sync of status/activity, mass actions, multi-account voice and separate token accounts kept out of the main panel. |
+| **Profile** | Public account data, avatar, banner, badges and subscription info, with live updates in the background. |
+| **Voice** | Multi-account voice sessions with DAVE/E2EE support, join/leave call, audio playback across several accounts, per-account connect and disconnect. |
+| **Messages & Cleanup** | Tools to clear DMs, close open DMs, clear friend DMs, package cleanup and related maintenance actions. |
+| **Server Tools** | Server cloning with source/destination preview and proxies, icon scraper with HTTPS webhook delivery, friend/server cleanup. |
+| **Deep OSINT** | Public profile dossier, avatar timeline, indexed messages, social and invite lookup, IP/domain lookup (IPv4/IPv6/DNS, ASN, flags, map), batch queries, history, archives and tracked targets. |
+| **Live Monitoring** | Real-time event feed, sessions, messages, media and per-user views. |
+| **Rich Presence** | Custom Discord Rich Presence with application ID, text lines, images, buttons and a live activity card that follows the current page. |
+| **Backups & Tasks** | Local backups, task queue with progress and notifications, built-in terminal and analytics. |
+| **Interface** | Multiple themes, custom background, flat/glass/bordered cards, font size and bloom controls, command palette (`Ctrl+K`). |
 
-## Atualização de contas
+## Tech Stack
 
-Os dados da conta ativa são atualizados automaticamente em segundo plano. Alterações de nome, username, avatar e informações de perfil são refletidas no painel sem exigir desconectar e conectar novamente a conta.
+- **Desktop:** Electron + electron-builder
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS
+- **Backend:** Node.js, Express, WebSocket
+- **Voice:** `@discordjs/voice` + `@snazzah/davey` (DAVE/E2EE)
+- **Presence:** Discord RPC
 
-## Desenvolvimento
+## Getting Started
+
+Requirements: Windows, Node.js 20+ and npm.
 
 ```bash
 npm install
-npm run dev
+npm run dev            # start the Vite dev server
+npm run dev:electron   # run the desktop app in development
+npm run build          # build the web frontend
+npm run build:electron # build the Windows installer and portable app
 ```
 
-Para validar a build web:
+Optional: set `DISCORD_BOT_TOKEN` in the environment to enable bot-backed features without storing a token in the source code.
 
-```bash
-npm run build
-```
+## Disclaimer
 
-Para gerar a aplicação Electron:
+How is Hell is intended for use with accounts you own and for authorized diagnostics only. Automating user accounts may violate Discord's Terms of Service — use it at your own risk.
 
-```bash
-npm run build:electron
-```
+## License
 
-## Acesso
-
-Painel privado de uso restrito. A distribuição é controlada e não há cadastro público — o acesso é entregue apenas a contas autorizadas.
-
-## Licença
-
-Consulte o arquivo [LICENSE](LICENSE) para os termos de distribuição.
-
-<div align="center">
-
-Desenvolvido para uso privado e autorizado.
-
-</div>
+MIT — see [LICENSE](LICENSE).
